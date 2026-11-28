@@ -14,6 +14,7 @@ A modular, deterministic evaluation harness for Large Language Model (LLM) and R
 - **Leaderboard Aggregation & Export (`LeaderboardGenerator`)**:
   - Aggregates per-model `mean`, `min`, `max`, `pass_rate`, composite rank, rubric criterion breakdowns, and `supported/unsupported/contradicted` claim totals.
   - Exports structured JSON (`leaderboard.json`), formatted Markdown tables, and aligned console tables. Aggregation weights and ranking thresholds are validated (finite, non-negative weights summing to a positive total; thresholds finite and in `[0, 1]`).
+  - Every leaderboard row carries a deterministic 95% bootstrap CI on its composite score (`composite_ci` in JSON, shown inline in console and Markdown tables), so model rankings can be judged against sampling noise.
 - **Bundled Sample Dataset**: Includes `data/sample_eval.jsonl` comparing 3 models (`grounded-rag-v2`, `concise-mini-v1`, `unconstrained-draft-v1`) across 5 QA prompts covering grounded, incomplete, and hallucinated-number responses.
 
 ## Architecture

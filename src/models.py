@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 import json
 import math
+import random
 from pathlib import Path
 import re
 from typing import (
@@ -684,6 +685,8 @@ class LeaderboardEntry:
     g_eval: MetricStats
     criterion_means: Dict[str, float]
     claim_summary: Dict[str, int] = field(default_factory=dict)
+    composite_ci_low: float = 0.0
+    composite_ci_high: float = 0.0
 
     def to_dict(self) -> Dict[str, Any]:
         """Serialize leaderboard row to a JSON-compatible dictionary."""
@@ -692,12 +695,37 @@ class LeaderboardEntry:
             "model": self.model,
             "sample_count": self.sample_count,
             "composite_score": round(self.composite_score, 4),
+            "composite_ci": [
+                round(self.composite_ci_low, 4),
+                round(self.composite_ci_high, 4),
+            ],
             "pass_rate": round(self.pass_rate, 4),
             "faithfulness": {k: round(v, 4) for k, v in self.faithfulness.to_dict().items()},
             "g_eval": {k: round(v, 4) for k, v in self.g_eval.to_dict().items()},
             "criterion_means": {k: round(v, 4) for k, v in self.criterion_means.items()},
             "claim_summary": dict(self.claim_summary),
         }
+
+
+def bootstrap_ci(
+    values: Sequence[float],
+    n_boot: int = 1000,
+    alpha: float = 0.05,
+    seed: int = 13,
+) -> tuple[float, float]:
+    """Percentile bootstrap CI for the mean; deterministic for a given seed."""
+    if not values:
+        return (0.0, 0.0)
+    if len(values) == 1:
+        return (float(values[0]), float(values[0]))
+    rng = random.Random(seed)
+    n = len(values)
+    means = sorted(
+        sum(rng.choice(values) for _ in range(n)) / n for _ in range(n_boot)
+    )
+    lo_idx = max(0, min(n_boot - 1, int((alpha / 2.0) * n_boot)))
+    hi_idx = max(0, min(n_boot - 1, int((1.0 - alpha / 2.0) * n_boot)))
+    return (float(means[lo_idx]), float(means[hi_idx]))
 
 
 def _compute_stats(values: Sequence[float]) -> MetricStats:
@@ -787,6 +815,12 @@ class LeaderboardGenerator:
                 self.faithfulness_weight * faith_stats.mean
                 + self.geval_weight * geval_stats.mean
             )
+            composite_values = [
+                self.faithfulness_weight * ev.faithfulness.score
+                + self.geval_weight * ev.g_eval.overall_score
+                for ev in items
+            ]
+            ci_low, ci_high = bootstrap_ci(composite_values)
 
             all_criteria = list(dict.fromkeys(
                 crit for ev in items for crit in ev.g_eval.criterion_scores
@@ -816,6 +850,8 @@ class LeaderboardGenerator:
                     g_eval=geval_stats,
                     criterion_means=criterion_means,
                     claim_summary=claim_summary,
+                    composite_ci_low=ci_low,
+                    composite_ci_high=ci_high,
                 )
             )
 
@@ -884,7 +920,7 @@ class LeaderboardGenerator:
         lines = [
             "# LLM Evaluation Leaderboard",
             "",
-            "| Rank | Model | Samples | Composite | Faithfulness (Mean / Min–Max) | G-Eval (Mean / Min–Max) | Pass Rate | Claims (Sup/Unsup/Contra) |",
+            "| Rank | Model | Samples | Composite (95% CI) | Faithfulness (Mean / Min–Max) | G-Eval (Mean / Min–Max) | Pass Rate | Claims (Sup/Unsup/Contra) |",
             "|---:|---|---:|---:|---|---|---:|---|",
         ]
         for entry in entries:
@@ -896,7 +932,7 @@ class LeaderboardGenerator:
             )
             lines.append(
                 f"| {entry.rank} | {entry.model} | {entry.sample_count} | "
-                f"{entry.composite_score:.4f} | "
+                f"{entry.composite_score:.4f} [{entry.composite_ci_low:.3f}–{entry.composite_ci_high:.3f}] | "
                 f"{entry.faithfulness.mean:.4f} ({entry.faithfulness.min:.2f}–{entry.faithfulness.max:.2f}) | "
                 f"{entry.g_eval.mean:.4f} ({entry.g_eval.min:.2f}–{entry.g_eval.max:.2f}) | "
                 f"{entry.pass_rate * 100:.1f}% | {claims_str} |"
@@ -941,7 +977,7 @@ class LeaderboardGenerator:
             "Rank",
             "Model",
             "N",
-            "Composite",
+            "Composite (95% CI)",
             "Faithfulness (Mean/Min/Max)",
             "G-Eval (Mean/Min/Max)",
             "Pass Rate",
@@ -954,7 +990,7 @@ class LeaderboardGenerator:
                 str(entry.rank),
                 entry.model,
                 str(entry.sample_count),
-                f"{entry.composite_score:.4f}",
+                f"{entry.composite_score:.4f} [{entry.composite_ci_low:.3f}–{entry.composite_ci_high:.3f}]",
                 f"{entry.faithfulness.mean:.4f} ({entry.faithfulness.min:.2f}/{entry.faithfulness.max:.2f})",
                 f"{entry.g_eval.mean:.4f} ({entry.g_eval.min:.2f}/{entry.g_eval.max:.2f})",
                 f"{entry.pass_rate * 100:.1f}%",
