@@ -137,3 +137,26 @@ def test_exit_code_rejects_invalid_threshold() -> None:
 def test_cli_min_composite_gates_the_run() -> None:
     assert cli_main(["--min-composite", "0.0"]) == 0
     assert cli_main(["--min-composite", "1.0"]) == 1
+
+
+def test_cli_missing_input_file_reports_clean_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as excinfo:
+        cli_main(["--input-data", str(tmp_path / "does_not_exist.jsonl")])
+    assert excinfo.value.code == 2
+    assert "input data file not found" in capsys.readouterr().err
+
+
+def test_cli_invalid_thresholds_report_clean_error(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit) as excinfo:
+        cli_main(["--faithfulness-threshold", "1.5"])
+    assert excinfo.value.code == 2
+    assert "faithfulness_threshold" in capsys.readouterr().err
+
+    with pytest.raises(SystemExit) as excinfo:
+        cli_main(["--min-composite", "2.0"])
+    assert excinfo.value.code == 2
+    assert "min-composite" in capsys.readouterr().err

@@ -91,14 +91,28 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
-    samples = load_data(args.input_data)
-    config = EvalHarnessConfig(
-        input_data_path=args.input_data,
-        output_path=args.output_path,
-        markdown_path=args.markdown,
-        faithfulness_threshold=args.faithfulness_threshold,
-        geval_threshold=args.geval_threshold,
-    )
+    input_path = Path(args.input_data)
+    if not input_path.is_file():
+        parser.error(f"input data file not found: {input_path}")
+
+    if args.min_composite is not None and (
+        not math.isfinite(args.min_composite) or not 0.0 <= args.min_composite <= 1.0
+    ):
+        parser.error(
+            f"--min-composite must be a finite value in [0, 1]; got {args.min_composite!r}"
+        )
+
+    samples = load_data(input_path)
+    try:
+        config = EvalHarnessConfig(
+            input_data_path=args.input_data,
+            output_path=args.output_path,
+            markdown_path=args.markdown,
+            faithfulness_threshold=args.faithfulness_threshold,
+            geval_threshold=args.geval_threshold,
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
     pipeline = Pipeline(config=config)
     output = pipeline.run(samples)
 
