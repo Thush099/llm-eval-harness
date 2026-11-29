@@ -192,7 +192,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         except (OSError, ValueError) as exc:
             parser.error(f"invalid --baseline {args.baseline}: {exc}")
 
-    samples = load_data(input_path)
+    try:
+        samples = load_data(input_path)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
     try:
         config = EvalHarnessConfig(
             input_data_path=args.input_data,

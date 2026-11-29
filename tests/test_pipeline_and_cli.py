@@ -82,6 +82,15 @@ def test_cli_execution_and_file_exports(tmp_path: Path, capsys: pytest.CaptureFi
     assert "grounded-rag-v2" in md_file.read_text(encoding="utf-8")
 
 
+def test_cli_malformed_input_reports_clean_error(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    bad = tmp_path / "bad.json"
+    bad.write_text("{not valid json")
+    with pytest.raises(SystemExit) as excinfo:
+        cli_main(["--input-data", str(bad)])
+    assert excinfo.value.code == 2
+    assert "Malformed JSON" in capsys.readouterr().err
+
+
 def test_cli_subprocess_default_run() -> None:
     proc = subprocess.run(
         [sys.executable, "main.py"],
