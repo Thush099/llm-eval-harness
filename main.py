@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import json
 import math
+import sys
 from pathlib import Path
 from typing import Optional, Sequence
 
@@ -65,6 +67,25 @@ def build_parser() -> argparse.ArgumentParser:
             "this threshold in [0, 1], so the harness can gate a CI job."
         ),
     )
+    parser.add_argument(
+        "--baseline",
+        type=Path,
+        default=None,
+        help=(
+            "Optional JSON file of expected composite scores per model "
+            "(e.g. {\"grounded-rag-v2\": 0.9}). Fails when a model drops below "
+            "its baseline or a baselined model is missing."
+        ),
+    )
+    parser.add_argument(
+        "--baseline-tolerance",
+        type=float,
+        default=0.0,
+        help=(
+            "Allowed composite-score drop below baseline before failing "
+            "(default 0.0). Absorbs eval noise so only real regressions fail."
+        ),
+    )
     return parser
 
 
@@ -86,6 +107,63 @@ def exit_code_for(leaderboard: Sequence[LeaderboardEntry], min_composite: Option
     return 1 if any(entry.composite_score < min_composite for entry in leaderboard) else 0
 
 
+def load_baseline(path: str | Path) -> dict[str, float]:
+    """Load expected composite scores per model from a JSON object.
+
+    Keys are model names and values are composite scores in ``[0, 1]``. A
+    malformed file, a non-object payload, or an out-of-range score raises
+    ``ValueError`` so a typo cannot silently disable regression gating.
+    """
+    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError(
+            "baseline must be a JSON object mapping model names to composite scores"
+        )
+    baseline: dict[str, float] = {}
+    for model, score in raw.items():
+        if isinstance(score, bool) or not isinstance(score, (int, float)):
+            raise ValueError(
+                f"baseline score for {model!r} must be a number; got {score!r}"
+            )
+        if not math.isfinite(score) or not 0.0 <= score <= 1.0:
+            raise ValueError(
+                f"baseline score for {model!r} must be in [0, 1]; got {score!r}"
+            )
+        baseline[model] = float(score)
+    return baseline
+
+
+def baseline_regressions(
+    leaderboard: Sequence[LeaderboardEntry],
+    baseline: dict[str, float],
+    tolerance: float = 0.0,
+) -> list[str]:
+    """Report each model that regressed below its saved baseline.
+
+    A model fails when its composite score drops more than ``tolerance`` below
+    its baseline, or when a baseline model is absent from the leaderboard (a
+    model that vanished is itself a regression). Models present in the
+    leaderboard but absent from the baseline are ignored. ``tolerance`` must be
+    finite and non-negative; anything else raises ``ValueError`` so a typo
+    cannot silently disable gating.
+    """
+    if not math.isfinite(tolerance) or tolerance < 0.0:
+        raise ValueError(
+            f"baseline tolerance must be finite and non-negative; got {tolerance!r}"
+        )
+    current = {entry.model: entry.composite_score for entry in leaderboard}
+    failures: list[str] = []
+    for model, expected in baseline.items():
+        if model not in current:
+            failures.append(f"{model}: present in baseline but missing from this run")
+        elif current[model] < expected - tolerance:
+            failures.append(
+                f"{model}: composite {current[model]:.4f} regressed below baseline "
+                f"{expected:.4f} (tolerance {tolerance:g})"
+            )
+    return failures
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     """Run evaluation harness from CLI arguments."""
     parser = build_parser()
@@ -101,6 +179,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         parser.error(
             f"--min-composite must be a finite value in [0, 1]; got {args.min_composite!r}"
         )
+
+    baseline = None
+    if args.baseline is not None:
+        if not math.isfinite(args.baseline_tolerance) or args.baseline_tolerance < 0.0:
+            parser.error(
+                "--baseline-tolerance must be finite and non-negative; "
+                f"got {args.baseline_tolerance!r}"
+            )
+        try:
+            baseline = load_baseline(args.baseline)
+        except (OSError, ValueError) as exc:
+            parser.error(f"invalid --baseline {args.baseline}: {exc}")
 
     samples = load_data(input_path)
     try:
@@ -139,7 +229,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             f"Evaluated {len(samples)} samples across {len(output.leaderboard)} models.\n"
         )
         print(pipeline.leaderboard_generator.format_console_table(output.leaderboard))
-    return exit_code_for(output.leaderboard, args.min_composite)
+
+    exit_code = exit_code_for(output.leaderboard, args.min_composite)
+    if baseline is not None:
+        regressions = baseline_regressions(
+            output.leaderboard, baseline, args.baseline_tolerance
+        )
+        for line in regressions:
+            print(f"REGRESSION: {line}", file=sys.stderr)
+        if regressions:
+            exit_code = 1
+    return exit_code
 
 
 if __name__ == "__main__":

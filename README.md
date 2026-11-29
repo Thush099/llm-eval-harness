@@ -66,6 +66,26 @@ Supported CLI options:
 - `--faithfulness-threshold`: Minimum faithfulness score for passing (default: `0.70`)
 - `--geval-threshold`: Minimum G-Eval score for passing (default: `0.60`)
 - `--min-composite FLOAT`: Exit non-zero when any model's composite score is below `FLOAT`, so the harness can gate a CI job against score regressions. The value must be finite and in `[0, 1]`; invalid values are rejected rather than silently disabling the gate.
+- `--baseline PATH`: Optional JSON file of expected composite scores per model (e.g. `{"grounded-rag-v2": 0.9}`). Exits non-zero when a model drops below its baseline or a baselined model is missing from the run.
+- `--baseline-tolerance FLOAT`: Allowed composite-score drop below baseline before failing (default `0.0`). Absorbs eval noise so only real regressions fail. Must be finite and non-negative.
+
+### Gating a CI job on regressions with `--baseline`
+
+While `--min-composite` enforces an absolute floor, `--baseline` catches *drops* against a
+known-good run. Save a baseline once, commit it, and compare every build against it:
+
+```bash
+# Capture the current scores (from --output-path or --json) into baseline.json, e.g.
+# {"grounded-rag-v2": 0.92, "concise-mini-v1": 0.71, "unconstrained-draft-v1": 0.39}
+
+python main.py --baseline baseline.json --baseline-tolerance 0.02
+```
+
+A model whose composite falls more than the tolerance below its baseline prints a
+`REGRESSION:` line to stderr and the run exits `1`. A baselined model that vanishes from
+the run also fails (losing a model is itself a regression); models present in the run but
+absent from the baseline are ignored. A malformed baseline or bad tolerance exits `2` with
+a clean error naming the file and field, so a typo cannot silently disable gating.
 
 ### Sample CLI Output
 

@@ -95,13 +95,13 @@ def test_cli_subprocess_default_run() -> None:
     assert "unconstrained-draft-v1" in proc.stdout
 
 
-def _entry(composite: float):
+def _entry(composite: float, model: str = "m"):
     from src.models import LeaderboardEntry, MetricStats
 
     stats = MetricStats(mean=0.0, min=0.0, max=0.0)
     return LeaderboardEntry(
         rank=1,
-        model="m",
+        model=model,
         sample_count=1,
         composite_score=composite,
         pass_rate=0.0,
@@ -132,6 +132,106 @@ def test_exit_code_rejects_invalid_threshold() -> None:
     for bad in (float("nan"), float("inf"), -0.1, 1.5):
         with pytest.raises(ValueError, match="min_composite must be a finite value"):
             exit_code_for([_entry(1.0)], bad)
+
+
+def test_load_baseline_parses_scores(tmp_path: Path) -> None:
+    from main import load_baseline
+
+    p = tmp_path / "baseline.json"
+    p.write_text(json.dumps({"a": 0.9, "b": 0.5}), encoding="utf-8")
+    assert load_baseline(p) == {"a": 0.9, "b": 0.5}
+
+
+def test_load_baseline_rejects_bad_payloads(tmp_path: Path) -> None:
+    from main import load_baseline
+
+    with pytest.raises(ValueError, match="JSON object"):
+        p = tmp_path / "list.json"
+        p.write_text(json.dumps([0.9]), encoding="utf-8")
+        load_baseline(p)
+
+    with pytest.raises(ValueError, match="must be a number"):
+        p = tmp_path / "str.json"
+        p.write_text(json.dumps({"a": "0.9"}), encoding="utf-8")
+        load_baseline(p)
+
+    with pytest.raises(ValueError, match=r"must be in \[0, 1\]"):
+        p = tmp_path / "range.json"
+        p.write_text(json.dumps({"a": 2.0}), encoding="utf-8")
+        load_baseline(p)
+
+    with pytest.raises(OSError):
+        load_baseline(tmp_path / "nope.json")
+
+
+def test_baseline_regressions_flags_drop_and_missing() -> None:
+    from main import baseline_regressions
+
+    board = [_entry(0.8, "a"), _entry(0.7, "b")]
+    assert baseline_regressions(board, {"a": 0.8, "b": 0.7}) == []
+
+    fails = baseline_regressions(board, {"a": 0.9})
+    assert len(fails) == 1 and "a" in fails[0]
+
+    # A tolerance that covers the drop keeps the gate green.
+    assert baseline_regressions(board, {"a": 0.85}, tolerance=0.1) == []
+
+    # A baselined model that vanished from the run is itself a regression.
+    fails = baseline_regressions(board, {"ghost": 0.5})
+    assert len(fails) == 1 and "missing" in fails[0]
+
+    # Extra leaderboard models not in the baseline are ignored.
+    assert baseline_regressions(board, {"a": 0.8}) == []
+
+
+def test_baseline_regressions_rejects_bad_tolerance() -> None:
+    from main import baseline_regressions
+
+    for bad in (float("nan"), float("inf"), -0.1):
+        with pytest.raises(ValueError, match="baseline tolerance"):
+            baseline_regressions([_entry(0.5)], {"a": 0.5}, tolerance=bad)
+
+
+def test_cli_baseline_gate_passes_and_fails(tmp_path: Path) -> None:
+    ok = tmp_path / "ok.json"
+    ok.write_text(
+        json.dumps(
+            {
+                "grounded-rag-v2": 0.0,
+                "concise-mini-v1": 0.0,
+                "unconstrained-draft-v1": 0.0,
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert cli_main(["--baseline", str(ok)]) == 0
+
+    # The weakest sample model is guaranteed below 1.0 -> regression -> fail.
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps({"unconstrained-draft-v1": 1.0}), encoding="utf-8")
+    assert cli_main(["--baseline", str(bad)]) == 1
+
+
+def test_cli_baseline_missing_model_fails(tmp_path: Path) -> None:
+    ghost = tmp_path / "ghost.json"
+    ghost.write_text(json.dumps({"ghost-model": 0.0}), encoding="utf-8")
+    assert cli_main(["--baseline", str(ghost)]) == 1
+
+
+def test_cli_baseline_clean_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as excinfo:
+        cli_main(["--baseline", str(tmp_path / "nope.json")])
+    assert excinfo.value.code == 2
+    assert "invalid --baseline" in capsys.readouterr().err
+
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps({"a": 2.0}), encoding="utf-8")
+    with pytest.raises(SystemExit) as excinfo:
+        cli_main(["--baseline", str(bad)])
+    assert excinfo.value.code == 2
+    assert "baseline score" in capsys.readouterr().err
 
 
 def test_cli_min_composite_gates_the_run() -> None:
