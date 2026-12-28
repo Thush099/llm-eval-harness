@@ -2,34 +2,130 @@
 
 from __future__ import annotations
 
-from collections import Counter
-from dataclasses import dataclass, field
 import json
 import math
-from pathlib import Path
 import re
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple, Union
+from collections import Counter
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
 
-STOPWORDS = frozenset({
-    "a", "an", "and", "are", "as", "at", "be", "been", "being", "by", "can",
-    "could", "did", "do", "does", "for", "from", "had", "has", "have", "how",
-    "in", "into", "is", "it", "its", "may", "might", "more", "most", "of",
-    "on", "or", "our", "should", "such", "than", "that", "the", "their",
-    "them", "then", "there", "these", "they", "this", "those", "to", "was",
-    "we", "were", "what", "when", "where", "which", "who", "whom", "why",
-    "will", "with", "would", "so", "also", "often", "typically", "usually",
-})
+STOPWORDS = frozenset(
+    {
+        "a",
+        "an",
+        "and",
+        "are",
+        "as",
+        "at",
+        "be",
+        "been",
+        "being",
+        "by",
+        "can",
+        "could",
+        "did",
+        "do",
+        "does",
+        "for",
+        "from",
+        "had",
+        "has",
+        "have",
+        "how",
+        "in",
+        "into",
+        "is",
+        "it",
+        "its",
+        "may",
+        "might",
+        "more",
+        "most",
+        "of",
+        "on",
+        "or",
+        "our",
+        "should",
+        "such",
+        "than",
+        "that",
+        "the",
+        "their",
+        "them",
+        "then",
+        "there",
+        "these",
+        "they",
+        "this",
+        "those",
+        "to",
+        "was",
+        "we",
+        "were",
+        "what",
+        "when",
+        "where",
+        "which",
+        "who",
+        "whom",
+        "why",
+        "will",
+        "with",
+        "would",
+        "so",
+        "also",
+        "often",
+        "typically",
+        "usually",
+    }
+)
 
-NEGATION_WORDS = frozenset({
-    "not", "no", "never", "neither", "nor", "without", "cannot", "cant",
-    "doesnt", "dont", "didnt", "isnt", "arent", "wasnt", "werent", "wont",
-    "wouldnt", "shouldnt", "couldnt", "fails", "fail", "failed", "unable",
-    "lack", "lacks", "lacking", "impossible", "false", "absent", "none",
-    "prevent", "prevents", "prevented", "preventing",
-    "avoid", "avoids", "avoided", "avoiding",
-})
+NEGATION_WORDS = frozenset(
+    {
+        "not",
+        "no",
+        "never",
+        "neither",
+        "nor",
+        "without",
+        "cannot",
+        "cant",
+        "doesnt",
+        "dont",
+        "didnt",
+        "isnt",
+        "arent",
+        "wasnt",
+        "werent",
+        "wont",
+        "wouldnt",
+        "shouldnt",
+        "couldnt",
+        "fails",
+        "fail",
+        "failed",
+        "unable",
+        "lack",
+        "lacks",
+        "lacking",
+        "impossible",
+        "false",
+        "absent",
+        "none",
+        "prevent",
+        "prevents",
+        "prevented",
+        "preventing",
+        "avoid",
+        "avoids",
+        "avoided",
+        "avoiding",
+    }
+)
 
-ANTONYM_PAIRS: Tuple[Tuple[str, str], ...] = (
+ANTONYM_PAIRS: tuple[tuple[str, str], ...] = (
     ("increase", "decrease"),
     ("increases", "decreases"),
     ("increased", "decreased"),
@@ -82,10 +178,10 @@ class EvalSample:
     sample_id: str
     model: str
     question: str
-    context: List[str]
+    context: list[str]
     response: str
-    reference_answer: Optional[str] = None
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    reference_answer: str | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
 
     @property
     def context_text(self) -> str:
@@ -93,7 +189,7 @@ class EvalSample:
         return "\n".join(c for c in self.context if c).strip()
 
 
-def tokenize(text: str) -> List[str]:
+def tokenize(text: str) -> list[str]:
     """Lowercase and extract alphanumeric tokens, normalizing contractions."""
     if not text:
         return []
@@ -123,7 +219,7 @@ def stem_token(token: str) -> str:
     return stem
 
 
-def extract_content_tokens(text: str, stem: bool = False) -> List[str]:
+def extract_content_tokens(text: str, stem: bool = False) -> list[str]:
     """Extract non-stopword tokens; optionally apply light stemming."""
     tokens = tokenize(text)
     content = [t for t in tokens if t not in STOPWORDS]
@@ -131,12 +227,12 @@ def extract_content_tokens(text: str, stem: bool = False) -> List[str]:
     return [stem_token(t) for t in chosen] if stem else chosen
 
 
-def make_bigrams(tokens: Sequence[str]) -> List[Tuple[str, str]]:
+def make_bigrams(tokens: Sequence[str]) -> list[tuple[str, str]]:
     """Return ordered adjacent token pairs."""
     return [(tokens[i], tokens[i + 1]) for i in range(len(tokens) - 1)]
 
 
-def split_sentences(text: str) -> List[str]:
+def split_sentences(text: str) -> list[str]:
     """Split text into sentences while preserving decimals and abbreviations."""
     cleaned = " ".join(text.strip().split())
     if not cleaned:
@@ -156,9 +252,9 @@ def split_sentences(text: str) -> List[str]:
     ]
 
 
-def split_claims(text: str) -> List[str]:
+def split_claims(text: str) -> list[str]:
     """Decompose a response into atomic claims/clauses for faithfulness checks."""
-    claims: List[str] = []
+    claims: list[str] = []
     for sentence in split_sentences(text):
         sub_parts = _CONJUNCTION_SPLIT_RE.split(sentence)
         accepted = [part.strip(" ,;") for part in sub_parts if part.strip(" ,;")]
@@ -169,12 +265,12 @@ def split_claims(text: str) -> List[str]:
     return [c for c in claims if tokenize(c)]
 
 
-def split_context_propositions(context: Sequence[str]) -> List[Tuple[str, bool]]:
+def split_context_propositions(context: Sequence[str]) -> list[tuple[str, bool]]:
     """Split context passages into sentences and contrastive sub-clauses.
 
     Returns tuples of (proposition_text, has_contrast_negation_prefix).
     """
-    propositions: List[Tuple[str, bool]] = []
+    propositions: list[tuple[str, bool]] = []
     for passage in context:
         for sentence in split_sentences(passage):
             contrast_parts = _CONTRAST_CLAUSE_RE.split(sentence)
@@ -188,7 +284,7 @@ def split_context_propositions(context: Sequence[str]) -> List[Tuple[str, bool]]
     return propositions
 
 
-def extract_numbers(text: str) -> List[float]:
+def extract_numbers(text: str) -> list[float]:
     """Extract normalized numeric values (percentages, commas, magnitude suffixes)."""
     if not text:
         return []
@@ -201,7 +297,7 @@ def extract_numbers(text: str) -> List[float]:
         "b": 1_000_000_000.0,
         "billion": 1_000_000_000.0,
     }
-    numbers: List[float] = []
+    numbers: list[float] = []
     for match in _NUMBER_RE.finditer(text):
         raw_num = match.group(1).replace(",", "")
         unit = (match.group(2) or "").lower()
@@ -215,7 +311,7 @@ def extract_numbers(text: str) -> List[float]:
     return numbers
 
 
-def compute_idf_map(texts: Iterable[str], stem: bool = True) -> Dict[str, float]:
+def compute_idf_map(texts: Iterable[str], stem: bool = True) -> dict[str, float]:
     """Compute smoothed IDF weights across texts."""
     doc_freqs: Counter[str] = Counter()
     n_docs = 0
@@ -228,8 +324,7 @@ def compute_idf_map(texts: Iterable[str], stem: bool = True) -> Dict[str, float]
         return {}
 
     return {
-        term: math.log(1.0 + (n_docs - df + 0.5) / (df + 0.5))
-        for term, df in doc_freqs.items()
+        term: math.log(1.0 + (n_docs - df + 0.5) / (df + 0.5)) for term, df in doc_freqs.items()
     }
 
 
@@ -253,22 +348,28 @@ def _normalize_sample(record: Any, index: int) -> EvalSample:
         if val is None
     ]
     if missing:
-        raise ValueError(
-            f"Record {index} missing required field(s): {', '.join(missing)}."
-        )
+        raise ValueError(f"Record {index} missing required field(s): {', '.join(missing)}.")
 
     if isinstance(raw_context, str):
         context = [raw_context] if raw_context.strip() else []
     elif isinstance(raw_context, list):
         context = [str(item) for item in raw_context if str(item).strip()]
     else:
-        raise ValueError(
-            f"Record {index} field 'context' must be a string or list of strings."
-        )
+        raise ValueError(f"Record {index} field 'context' must be a string or list of strings.")
 
     sample_id = str(record.get("id") or record.get("sample_id") or f"sample-{index}")
     ref = record.get("reference_answer")
-    known = {"id", "sample_id", "model", "question", "context", "contexts", "response", "answer", "reference_answer"}
+    known = {
+        "id",
+        "sample_id",
+        "model",
+        "question",
+        "context",
+        "contexts",
+        "response",
+        "answer",
+        "reference_answer",
+    }
     metadata = {k: v for k, v in record.items() if k not in known}
 
     return EvalSample(
@@ -282,7 +383,7 @@ def _normalize_sample(record: Any, index: int) -> EvalSample:
     )
 
 
-def load_data(path: Union[str, Path]) -> List[EvalSample]:
+def load_data(path: str | Path) -> list[EvalSample]:
     """Load evaluation samples from a JSONL or JSON file."""
     data_path = Path(path)
     if not data_path.exists():
@@ -302,7 +403,7 @@ def load_data(path: Union[str, Path]) -> List[EvalSample]:
             raise ValueError(f"Expected a JSON array or 'samples' list in {data_path}.")
         return [_normalize_sample(rec, idx) for idx, rec in enumerate(records, start=1)]
 
-    samples: List[EvalSample] = []
+    samples: list[EvalSample] = []
     for line_no, line in enumerate(raw_text.splitlines(), start=1):
         stripped = line.strip()
         if not stripped:
@@ -310,14 +411,12 @@ def load_data(path: Union[str, Path]) -> List[EvalSample]:
         try:
             record = json.loads(stripped)
         except json.JSONDecodeError as exc:
-            raise ValueError(
-                f"Malformed JSONL in {data_path} at line {line_no}: {exc}"
-            ) from exc
+            raise ValueError(f"Malformed JSONL in {data_path} at line {line_no}: {exc}") from exc
         samples.append(_normalize_sample(record, line_no))
     return samples
 
 
-def save_results(path: Union[str, Path], results: Any, indent: int = 2) -> Path:
+def save_results(path: str | Path, results: Any, indent: int = 2) -> Path:
     """Serialize structured evaluation results to JSON on disk."""
     out_path = Path(path)
     out_path.parent.mkdir(parents=True, exist_ok=True)

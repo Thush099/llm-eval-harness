@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any
 
 from config import EvalHarnessConfig
 from src.models import (
@@ -21,9 +22,9 @@ from src.utils import EvalSample
 class EvaluationOutput:
     """Complete result returned by Pipeline.run()."""
 
-    leaderboard: List[LeaderboardEntry]
-    evaluations: List[SampleEvaluation]
-    report_dict: Dict[str, Any]
+    leaderboard: list[LeaderboardEntry]
+    evaluations: list[SampleEvaluation]
+    report_dict: dict[str, Any]
     markdown: str
 
 
@@ -32,11 +33,11 @@ class Pipeline:
 
     def __init__(
         self,
-        config: Optional[EvalHarnessConfig] = None,
-        faithfulness_evaluator: Optional[FaithfulnessEvaluator] = None,
-        g_eval_scorer: Optional[GEvalScorer] = None,
-        leaderboard_generator: Optional[LeaderboardGenerator] = None,
-        judge_backend: Optional[JudgeBackend] = None,
+        config: EvalHarnessConfig | None = None,
+        faithfulness_evaluator: FaithfulnessEvaluator | None = None,
+        g_eval_scorer: GEvalScorer | None = None,
+        leaderboard_generator: LeaderboardGenerator | None = None,
+        judge_backend: JudgeBackend | None = None,
     ) -> None:
         self.config = config or EvalHarnessConfig()
         self.faithfulness_evaluator = faithfulness_evaluator or FaithfulnessEvaluator(
@@ -53,9 +54,9 @@ class Pipeline:
             geval_weight=self.config.composite_geval_weight,
         )
 
-    def evaluate_samples(self, samples: Sequence[EvalSample]) -> List[SampleEvaluation]:
+    def evaluate_samples(self, samples: Sequence[EvalSample]) -> list[SampleEvaluation]:
         """Run faithfulness and G-Eval scoring for each sample."""
-        evaluations: List[SampleEvaluation] = []
+        evaluations: list[SampleEvaluation] = []
         for sample in samples:
             faith_res = self.faithfulness_evaluator.score(sample)
             geval_res = self.g_eval_scorer.score(sample)
@@ -79,9 +80,7 @@ class Pipeline:
         """Evaluate samples and build structured leaderboard outputs."""
         evaluations = self.evaluate_samples(samples)
         leaderboard = self.leaderboard_generator.aggregate(evaluations)
-        report_dict = self.leaderboard_generator.to_dict(
-            leaderboard, evaluations=evaluations
-        )
+        report_dict = self.leaderboard_generator.to_dict(leaderboard, evaluations=evaluations)
         markdown = self.leaderboard_generator.to_markdown(leaderboard)
         return EvaluationOutput(
             leaderboard=leaderboard,

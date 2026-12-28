@@ -8,9 +8,7 @@ from src.models import FaithfulnessEvaluator
 @pytest.mark.parametrize(
     "attr", ["support_threshold", "alignment_threshold", "contradiction_penalty"]
 )
-@pytest.mark.parametrize(
-    "value", [float("nan"), float("inf"), float("-inf"), "x", None, True]
-)
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf"), "x", None, True])
 def test_faithfulness_evaluator_rejects_invalid_threshold(attr: str, value: object) -> None:
     with pytest.raises(ValueError, match=attr):
         FaithfulnessEvaluator(**{attr: value})
@@ -53,9 +51,7 @@ def test_grounded_answer_scores_higher_than_hallucinated_numbers_and_ungrounded_
         "The Transformer was introduced in 2019 using 12 encoder layers, "
         "achieving 41.2 BLEU on WMT14."
     )
-    ungrounded = (
-        "The model was invented in Zurich on quantum processors for autonomous rockets."
-    )
+    ungrounded = "The model was invented in Zurich on quantum processors for autonomous rockets."
 
     res_grounded = evaluator.evaluate(grounded, context)
     res_hallucinated = evaluator.evaluate(hallucinated_nums, context)

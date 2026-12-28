@@ -3,8 +3,6 @@
 import json
 import math
 
-import pytest
-
 from src.utils import (
     compute_idf_map,
     extract_numbers,

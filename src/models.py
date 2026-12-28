@@ -2,21 +2,16 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
 import json
 import math
 import random
+from collections.abc import Mapping, Sequence
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
-import re
 from typing import (
     Any,
-    Dict,
     Literal,
-    Mapping,
-    Optional,
     Protocol,
-    Sequence,
-    Union,
     runtime_checkable,
 )
 
@@ -32,7 +27,6 @@ from src.utils import (
     split_claims,
     split_context_propositions,
     split_sentences,
-    stem_token,
     tokenize,
 )
 
@@ -55,10 +49,10 @@ class ClaimVerdict:
     claim: str
     verdict: ClaimLabel
     support_score: float
-    matched_context: Optional[str] = None
+    matched_context: str | None = None
     reason: str = ""
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Serialize claim verdict to a dictionary."""
         return asdict(self)
 
@@ -73,7 +67,7 @@ class FaithfulnessResult:
     unsupported_count: int
     contradicted_count: int
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Serialize faithfulness result to a dictionary."""
         return {
             "score": self.score,
@@ -97,7 +91,7 @@ def _negation_parity(text: str, extra_negated: bool = False) -> bool:
     return (neg_count % 2) == 1
 
 
-def _has_antonym_conflict(claim_tokens: set[str], prop_tokens: set[str]) -> Optional[str]:
+def _has_antonym_conflict(claim_tokens: set[str], prop_tokens: set[str]) -> str | None:
     for left, right in ANTONYM_PAIRS:
         if (left in claim_tokens and right in prop_tokens) or (
             right in claim_tokens and left in prop_tokens
@@ -142,7 +136,7 @@ class FaithfulnessEvaluator:
         claim_stems: Sequence[str],
         reference_stems: set[str],
         reference_bigrams: set[tuple[str, str]],
-        idf_map: Dict[str, float],
+        idf_map: dict[str, float],
         default_idf: float,
     ) -> float:
         unique_stems = list(dict.fromkeys(claim_stems))
@@ -169,7 +163,7 @@ class FaithfulnessEvaluator:
     def evaluate(
         self,
         response: str,
-        context: Union[str, Sequence[str]],
+        context: str | Sequence[str],
     ) -> FaithfulnessResult:
         """Split response into claims and check support, numeric consistency, and polarity."""
         context_list = [context] if isinstance(context, str) else list(context)
@@ -223,7 +217,9 @@ class FaithfulnessEvaluator:
         all_ctx_stems: set[str] = set()
         all_ctx_bigrams: set[tuple[str, str]] = set()
         all_ctx_numbers: list[float] = []
-        prop_index: list[tuple[str, bool, set[str], set[tuple[str, str]], list[float], set[str]]] = []
+        prop_index: list[
+            tuple[str, bool, set[str], set[tuple[str, str]], list[float], set[str]]
+        ] = []
 
         for prop_text, has_contrast_neg in propositions:
             p_stems_seq = extract_content_tokens(prop_text, stem=True)
@@ -239,7 +235,7 @@ class FaithfulnessEvaluator:
                 (prop_text, has_contrast_neg, p_stems, p_bigrams, p_numbers, p_raw_tokens)
             )
 
-        verdicts: list[ClaimVerdict] = []
+        verdicts = []
         for claim in claims:
             c_stems_seq = extract_content_tokens(claim, stem=True)
             c_raw_tokens = set(tokenize(claim))
@@ -250,7 +246,7 @@ class FaithfulnessEvaluator:
                 c_stems_seq, all_ctx_stems, all_ctx_bigrams, idf_map, default_idf
             )
 
-            best_prop_text: Optional[str] = None
+            best_prop_text: str | None = None
             best_prop_overlap = -1.0
             best_prop_info = None
             for prop_info in prop_index:
@@ -267,7 +263,7 @@ class FaithfulnessEvaluator:
                 num for num in c_numbers if not _has_number_match(num, all_ctx_numbers)
             ]
 
-            contradiction_reason: Optional[str] = None
+            contradiction_reason: str | None = None
             if best_prop_info is not None and best_prop_overlap >= self.alignment_threshold:
                 _, p_has_contrast_neg, _, _, p_numbers, p_raw_tokens = best_prop_info
                 p_neg = _negation_parity(best_prop_text or "", extra_negated=p_has_contrast_neg)
@@ -344,7 +340,7 @@ class FaithfulnessEvaluator:
         return self.evaluate(sample.response, sample.context)
 
 
-DEFAULT_RUBRIC_DESCRIPTIONS: Dict[str, str] = {
+DEFAULT_RUBRIC_DESCRIPTIONS: dict[str, str] = {
     "coherence": "Logical sentence structure, clarity, grammatical flow, and non-repetition.",
     "relevance": "Direct alignment with the user's question without off-topic drift.",
     "conciseness": "Information density without filler boilerplate or redundant phrasing.",
@@ -363,7 +359,7 @@ class JudgeBackend(Protocol):
         question: str,
         response: str,
         context: Sequence[str],
-        reference_answer: Optional[str] = None,
+        reference_answer: str | None = None,
     ) -> float:
         """Score a single rubric criterion in [0.0, 1.0]."""
         ...
@@ -374,10 +370,10 @@ class GEvalResult:
     """Weighted rubric evaluation output for one model response."""
 
     overall_score: float
-    criterion_scores: Dict[str, float]
-    weights: Dict[str, float]
+    criterion_scores: dict[str, float]
+    weights: dict[str, float]
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Serialize G-Eval result to a dictionary."""
         return {
             "overall_score": self.overall_score,
@@ -468,7 +464,7 @@ class LocalHeuristicJudgeBackend:
         question: str,
         response: str,
         context: Sequence[str],
-        reference_answer: Optional[str],
+        reference_answer: str | None,
     ) -> float:
         tokens = tokenize(response)
         if not tokens:
@@ -499,7 +495,7 @@ class LocalHeuristicJudgeBackend:
         question: str,
         response: str,
         context: Sequence[str],
-        reference_answer: Optional[str],
+        reference_answer: str | None,
     ) -> float:
         r_stems = set(extract_content_tokens(response, stem=True))
         if not r_stems:
@@ -540,7 +536,7 @@ class LocalHeuristicJudgeBackend:
         question: str,
         response: str,
         context: Sequence[str],
-        reference_answer: Optional[str] = None,
+        reference_answer: str | None = None,
     ) -> float:
         """Compute deterministic heuristic rubric score in [0.0, 1.0]."""
         key = criterion.strip().lower()
@@ -567,9 +563,9 @@ class GEvalScorer:
 
     def __init__(
         self,
-        weights: Optional[Mapping[str, float]] = None,
-        rubric_descriptions: Optional[Mapping[str, str]] = None,
-        backend: Optional[JudgeBackend] = None,
+        weights: Mapping[str, float] | None = None,
+        rubric_descriptions: Mapping[str, str] | None = None,
+        backend: JudgeBackend | None = None,
     ) -> None:
         raw_weights = dict(weights) if weights is not None else default_rubric_weights()
         if not raw_weights:
@@ -581,25 +577,27 @@ class GEvalScorer:
         if not math.isfinite(total_weight) or total_weight <= 0.0:
             raise ValueError("Sum of rubric weights must be finite and strictly positive.")
 
-        self.weights: Dict[str, float] = {
+        self.weights: dict[str, float] = {
             k: float(v) / total_weight for k, v in raw_weights.items()
         }
-        self.rubric_descriptions: Dict[str, str] = {
+        self.rubric_descriptions: dict[str, str] = {
             **DEFAULT_RUBRIC_DESCRIPTIONS,
             **(dict(rubric_descriptions) if rubric_descriptions else {}),
         }
-        self.backend: JudgeBackend = backend if backend is not None else LocalHeuristicJudgeBackend()
+        self.backend: JudgeBackend = (
+            backend if backend is not None else LocalHeuristicJudgeBackend()
+        )
 
     def evaluate(
         self,
         question: str,
         response: str,
-        context: Union[str, Sequence[str]] = (),
-        reference_answer: Optional[str] = None,
+        context: str | Sequence[str] = (),
+        reference_answer: str | None = None,
     ) -> GEvalResult:
         """Evaluate a response across all configured rubric criteria."""
         ctx_list = [context] if isinstance(context, str) else list(context)
-        criterion_scores: Dict[str, float] = {}
+        criterion_scores: dict[str, float] = {}
         overall = 0.0
 
         for criterion, weight in self.weights.items():
@@ -647,7 +645,7 @@ class SampleEvaluation:
     g_eval: GEvalResult
     passed: bool
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Serialize per-sample evaluation result."""
         return {
             "sample_id": self.sample_id,
@@ -667,7 +665,7 @@ class MetricStats:
     min: float
     max: float
 
-    def to_dict(self) -> Dict[str, float]:
+    def to_dict(self) -> dict[str, float]:
         """Serialize metric stats."""
         return asdict(self)
 
@@ -683,12 +681,12 @@ class LeaderboardEntry:
     pass_rate: float
     faithfulness: MetricStats
     g_eval: MetricStats
-    criterion_means: Dict[str, float]
-    claim_summary: Dict[str, int] = field(default_factory=dict)
+    criterion_means: dict[str, float]
+    claim_summary: dict[str, int] = field(default_factory=dict)
     composite_ci_low: float = 0.0
     composite_ci_high: float = 0.0
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Serialize leaderboard row to a JSON-compatible dictionary."""
         return {
             "rank": self.rank,
@@ -720,9 +718,7 @@ def bootstrap_ci(
         return (float(values[0]), float(values[0]))
     rng = random.Random(seed)
     n = len(values)
-    means = sorted(
-        sum(rng.choice(values) for _ in range(n)) / n for _ in range(n_boot)
-    )
+    means = sorted(sum(rng.choice(values) for _ in range(n)) / n for _ in range(n_boot))
     lo_idx = max(0, min(n_boot - 1, int((alpha / 2.0) * n_boot)))
     hi_idx = max(0, min(n_boot - 1, int((1.0 - alpha / 2.0) * n_boot)))
     return (float(means[lo_idx]), float(means[hi_idx]))
@@ -798,7 +794,7 @@ class LeaderboardGenerator:
         if not evaluations:
             return []
 
-        grouped: Dict[str, list[SampleEvaluation]] = {}
+        grouped: dict[str, list[SampleEvaluation]] = {}
         for item in evaluations:
             grouped.setdefault(item.model, []).append(item)
 
@@ -812,8 +808,7 @@ class LeaderboardGenerator:
             pass_count = sum(1 for ev in items if ev.passed)
             pass_rate = pass_count / len(items)
             composite = (
-                self.faithfulness_weight * faith_stats.mean
-                + self.geval_weight * geval_stats.mean
+                self.faithfulness_weight * faith_stats.mean + self.geval_weight * geval_stats.mean
             )
             composite_values = [
                 self.faithfulness_weight * ev.faithfulness.score
@@ -822,13 +817,12 @@ class LeaderboardGenerator:
             ]
             ci_low, ci_high = bootstrap_ci(composite_values)
 
-            all_criteria = list(dict.fromkeys(
-                crit for ev in items for crit in ev.g_eval.criterion_scores
-            ))
+            all_criteria = list(
+                dict.fromkeys(crit for ev in items for crit in ev.g_eval.criterion_scores)
+            )
             criterion_means = {
                 crit: float(
-                    sum(ev.g_eval.criterion_scores.get(crit, 0.0) for ev in items)
-                    / len(items)
+                    sum(ev.g_eval.criterion_scores.get(crit, 0.0) for ev in items) / len(items)
                 )
                 for crit in all_criteria
             }
@@ -870,10 +864,10 @@ class LeaderboardGenerator:
     def to_dict(
         self,
         entries: Sequence[LeaderboardEntry],
-        evaluations: Optional[Sequence[SampleEvaluation]] = None,
-    ) -> Dict[str, Any]:
+        evaluations: Sequence[SampleEvaluation] | None = None,
+    ) -> dict[str, Any]:
         """Convert leaderboard entries (and optional sample evaluations) to structured JSON dict."""
-        payload: Dict[str, Any] = {
+        payload: dict[str, Any] = {
             "metadata": {
                 "model_count": len(entries),
                 "sample_count": sum(e.sample_count for e in entries),
@@ -889,7 +883,7 @@ class LeaderboardGenerator:
     def to_json(
         self,
         entries: Sequence[LeaderboardEntry],
-        evaluations: Optional[Sequence[SampleEvaluation]] = None,
+        evaluations: Sequence[SampleEvaluation] | None = None,
         indent: int = 2,
     ) -> str:
         """Render leaderboard report as formatted JSON text."""
@@ -898,8 +892,8 @@ class LeaderboardGenerator:
     def export_json(
         self,
         entries: Sequence[LeaderboardEntry],
-        path: Union[str, Path],
-        evaluations: Optional[Sequence[SampleEvaluation]] = None,
+        path: str | Path,
+        evaluations: Sequence[SampleEvaluation] | None = None,
     ) -> Path:
         """Write structured leaderboard JSON to disk (creating leaderboard.json if given a dir)."""
         target = Path(path)
@@ -942,13 +936,15 @@ class LeaderboardGenerator:
         if criteria:
             header_cols = " | ".join(c.capitalize() for c in criteria)
             sep_cols = "|".join("---:" for _ in criteria)
-            lines.extend([
-                "",
-                "## G-Eval Rubric Breakdown",
-                "",
-                f"| Rank | Model | {header_cols} |",
-                f"|---:|---|{sep_cols}|",
-            ])
+            lines.extend(
+                [
+                    "",
+                    "## G-Eval Rubric Breakdown",
+                    "",
+                    f"| Rank | Model | {header_cols} |",
+                    f"|---:|---|{sep_cols}|",
+                ]
+            )
             for entry in entries:
                 vals = " | ".join(f"{entry.criterion_means.get(c, 0.0):.4f}" for c in criteria)
                 lines.append(f"| {entry.rank} | {entry.model} | {vals} |")
@@ -958,7 +954,7 @@ class LeaderboardGenerator:
     def export_markdown(
         self,
         entries: Sequence[LeaderboardEntry],
-        path: Union[str, Path],
+        path: str | Path,
     ) -> Path:
         """Write formatted Markdown leaderboard to disk."""
         target = Path(path)
@@ -986,25 +982,23 @@ class LeaderboardGenerator:
         rows = []
         for entry in entries:
             c = entry.claim_summary
-            rows.append([
-                str(entry.rank),
-                entry.model,
-                str(entry.sample_count),
-                f"{entry.composite_score:.4f} [{entry.composite_ci_low:.3f}–{entry.composite_ci_high:.3f}]",
-                f"{entry.faithfulness.mean:.4f} ({entry.faithfulness.min:.2f}/{entry.faithfulness.max:.2f})",
-                f"{entry.g_eval.mean:.4f} ({entry.g_eval.min:.2f}/{entry.g_eval.max:.2f})",
-                f"{entry.pass_rate * 100:.1f}%",
-                f"{c.get('supported', 0)}/{c.get('unsupported', 0)}/{c.get('contradicted', 0)}",
-            ])
+            rows.append(
+                [
+                    str(entry.rank),
+                    entry.model,
+                    str(entry.sample_count),
+                    f"{entry.composite_score:.4f} [{entry.composite_ci_low:.3f}–{entry.composite_ci_high:.3f}]",
+                    f"{entry.faithfulness.mean:.4f} ({entry.faithfulness.min:.2f}/{entry.faithfulness.max:.2f})",
+                    f"{entry.g_eval.mean:.4f} ({entry.g_eval.min:.2f}/{entry.g_eval.max:.2f})",
+                    f"{entry.pass_rate * 100:.1f}%",
+                    f"{c.get('supported', 0)}/{c.get('unsupported', 0)}/{c.get('contradicted', 0)}",
+                ]
+            )
 
         widths = [
-            max(len(headers[col]), *(len(row[col]) for row in rows))
-            for col in range(len(headers))
+            max(len(headers[col]), *(len(row[col]) for row in rows)) for col in range(len(headers))
         ]
-        fmt = " | ".join(
-            f"{{:<{w}}}" if idx == 1 else f"{{:>{w}}}"
-            for idx, w in enumerate(widths)
-        )
+        fmt = " | ".join(f"{{:<{w}}}" if idx == 1 else f"{{:>{w}}}" for idx, w in enumerate(widths))
         divider = "-+-".join("-" * w for w in widths)
         lines = [fmt.format(*headers), divider]
         lines.extend(fmt.format(*row) for row in rows)

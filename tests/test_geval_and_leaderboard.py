@@ -43,9 +43,7 @@ def test_geval_completeness_relevance_and_conciseness_discrimination() -> None:
     ]
     reference = "k1=1.5 controls term frequency saturation and b=0.75 controls document length normalization."
 
-    complete_resp = (
-        "Okapi BM25 uses k1=1.5 for term frequency saturation and b=0.75 for document length normalization."
-    )
+    complete_resp = "Okapi BM25 uses k1=1.5 for term frequency saturation and b=0.75 for document length normalization."
     incomplete_resp = "Okapi BM25 uses k1=1.5."
     off_topic_resp = "Sourdough starter ferments flour and water with wild yeast overnight."
     bloated_resp = (
@@ -59,7 +57,9 @@ def test_geval_completeness_relevance_and_conciseness_discrimination() -> None:
     r_off_topic = scorer.evaluate(question, off_topic_resp, context, reference)
     r_bloated = scorer.evaluate(question, bloated_resp, context, reference)
 
-    assert r_complete.criterion_scores["completeness"] > r_incomplete.criterion_scores["completeness"]
+    assert (
+        r_complete.criterion_scores["completeness"] > r_incomplete.criterion_scores["completeness"]
+    )
     assert r_complete.criterion_scores["relevance"] > r_off_topic.criterion_scores["relevance"]
     assert r_complete.criterion_scores["conciseness"] > r_bloated.criterion_scores["conciseness"]
     assert r_complete.overall_score > r_incomplete.overall_score
@@ -95,7 +95,9 @@ def test_geval_rejects_non_finite_or_overflowing_weights(weights: dict[str, floa
 
 def test_geval_custom_weights_and_pluggable_backend() -> None:
     class FixedBackend:
-        def score_criterion(self, criterion, rubric_description, question, response, context, reference_answer=None):
+        def score_criterion(
+            self, criterion, rubric_description, question, response, context, reference_answer=None
+        ):
             mapping = {
                 "coherence": 1.0,
                 "relevance": 0.5,
@@ -148,7 +150,9 @@ def test_leaderboard_generator_rejects_invalid_thresholds_and_weights(
 def test_leaderboard_aggregation_math_and_exports(tmp_path: Path) -> None:
     gen = LeaderboardGenerator(faithfulness_threshold=0.75, geval_threshold=0.70)
 
-    def make_eval(sample_id: str, model: str, faith: float, geval: float, sup: int, contra: int) -> SampleEvaluation:
+    def make_eval(
+        sample_id: str, model: str, faith: float, geval: float, sup: int, contra: int
+    ) -> SampleEvaluation:
         return SampleEvaluation(
             sample_id=sample_id,
             model=model,
@@ -168,7 +172,12 @@ def test_leaderboard_aggregation_math_and_exports(tmp_path: Path) -> None:
                     "conciseness": geval,
                     "completeness": geval,
                 },
-                weights={"coherence": 0.25, "relevance": 0.25, "conciseness": 0.25, "completeness": 0.25},
+                weights={
+                    "coherence": 0.25,
+                    "relevance": 0.25,
+                    "conciseness": 0.25,
+                    "completeness": 0.25,
+                },
             ),
             passed=gen.is_passing(faith, geval),
         )

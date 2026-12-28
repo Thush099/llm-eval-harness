@@ -1,9 +1,9 @@
 """Integration tests for input parsing, Pipeline, error handling, and CLI."""
 
 import json
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -61,15 +61,17 @@ def test_cli_execution_and_file_exports(tmp_path: Path, capsys: pytest.CaptureFi
     json_dir = tmp_path / "out_dir"
     md_file = tmp_path / "leaderboard.md"
 
-    exit_code = cli_main([
-        "--input-data",
-        str(SAMPLE_EVAL),
-        "--output-path",
-        str(json_dir),
-        "--markdown",
-        str(md_file),
-        "--json",
-    ])
+    exit_code = cli_main(
+        [
+            "--input-data",
+            str(SAMPLE_EVAL),
+            "--output-path",
+            str(json_dir),
+            "--markdown",
+            str(md_file),
+            "--json",
+        ]
+    )
     assert exit_code == 0
 
     captured = capsys.readouterr()
@@ -82,7 +84,9 @@ def test_cli_execution_and_file_exports(tmp_path: Path, capsys: pytest.CaptureFi
     assert "grounded-rag-v2" in md_file.read_text(encoding="utf-8")
 
 
-def test_cli_malformed_input_reports_clean_error(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_cli_malformed_input_reports_clean_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     bad = tmp_path / "bad.json"
     bad.write_text("{not valid json")
     with pytest.raises(SystemExit) as excinfo:
@@ -227,9 +231,7 @@ def test_cli_baseline_missing_model_fails(tmp_path: Path) -> None:
     assert cli_main(["--baseline", str(ghost)]) == 1
 
 
-def test_cli_baseline_clean_error(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_cli_baseline_clean_error(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as excinfo:
         cli_main(["--baseline", str(tmp_path / "nope.json")])
     assert excinfo.value.code == 2

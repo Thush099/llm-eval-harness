@@ -1,12 +1,11 @@
 """Configuration dataclasses and constants for the LLM evaluation harness."""
 
-from dataclasses import dataclass, field
 import logging
 import math
-from typing import Dict, Optional
+from dataclasses import dataclass, field
 
 
-def default_rubric_weights() -> Dict[str, float]:
+def default_rubric_weights() -> dict[str, float]:
     """Return default G-Eval criterion weights summing to 1.0."""
     return {
         "coherence": 0.25,
@@ -21,14 +20,14 @@ class EvalHarnessConfig:
     """Configuration for faithfulness, G-Eval rubric scoring, and leaderboard reporting."""
 
     input_data_path: str = "data/sample_eval.jsonl"
-    output_path: Optional[str] = None
-    markdown_path: Optional[str] = None
+    output_path: str | None = None
+    markdown_path: str | None = None
     faithfulness_threshold: float = 0.70
     geval_threshold: float = 0.60
     faithfulness_support_threshold: float = 0.55
     composite_faithfulness_weight: float = 0.50
     composite_geval_weight: float = 0.50
-    rubric_weights: Dict[str, float] = field(default_factory=default_rubric_weights)
+    rubric_weights: dict[str, float] = field(default_factory=default_rubric_weights)
 
     def __post_init__(self) -> None:
         for name, value in (

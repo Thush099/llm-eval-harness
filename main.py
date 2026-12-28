@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import math
 import sys
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Optional, Sequence
 
 from config import EvalHarnessConfig
 from src.models import LeaderboardEntry
@@ -73,7 +74,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help=(
             "Optional JSON file of expected composite scores per model "
-            "(e.g. {\"grounded-rag-v2\": 0.9}). Fails when a model drops below "
+            '(e.g. {"grounded-rag-v2": 0.9}). Fails when a model drops below '
             "its baseline or a baselined model is missing."
         ),
     )
@@ -89,7 +90,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def exit_code_for(leaderboard: Sequence[LeaderboardEntry], min_composite: Optional[float]) -> int:
+def exit_code_for(leaderboard: Sequence[LeaderboardEntry], min_composite: float | None) -> int:
     """Map a leaderboard to a process exit code under a score gate.
 
     Returns 0 when no threshold is given or every model meets it, and 1 when any
@@ -100,10 +101,7 @@ def exit_code_for(leaderboard: Sequence[LeaderboardEntry], min_composite: Option
     if min_composite is None:
         return 0
     if not math.isfinite(min_composite) or not 0.0 <= min_composite <= 1.0:
-        raise ValueError(
-            "min_composite must be a finite value in [0, 1]; "
-            f"got {min_composite!r}"
-        )
+        raise ValueError(f"min_composite must be a finite value in [0, 1]; got {min_composite!r}")
     return 1 if any(entry.composite_score < min_composite for entry in leaderboard) else 0
 
 
@@ -116,19 +114,13 @@ def load_baseline(path: str | Path) -> dict[str, float]:
     """
     raw = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(raw, dict):
-        raise ValueError(
-            "baseline must be a JSON object mapping model names to composite scores"
-        )
+        raise ValueError("baseline must be a JSON object mapping model names to composite scores")
     baseline: dict[str, float] = {}
     for model, score in raw.items():
         if isinstance(score, bool) or not isinstance(score, (int, float)):
-            raise ValueError(
-                f"baseline score for {model!r} must be a number; got {score!r}"
-            )
+            raise ValueError(f"baseline score for {model!r} must be a number; got {score!r}")
         if not math.isfinite(score) or not 0.0 <= score <= 1.0:
-            raise ValueError(
-                f"baseline score for {model!r} must be in [0, 1]; got {score!r}"
-            )
+            raise ValueError(f"baseline score for {model!r} must be in [0, 1]; got {score!r}")
         baseline[model] = float(score)
     return baseline
 
@@ -148,9 +140,7 @@ def baseline_regressions(
     cannot silently disable gating.
     """
     if not math.isfinite(tolerance) or tolerance < 0.0:
-        raise ValueError(
-            f"baseline tolerance must be finite and non-negative; got {tolerance!r}"
-        )
+        raise ValueError(f"baseline tolerance must be finite and non-negative; got {tolerance!r}")
     current = {entry.model: entry.composite_score for entry in leaderboard}
     failures: list[str] = []
     for model, expected in baseline.items():
@@ -164,7 +154,10 @@ def baseline_regressions(
     return failures
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+logger = logging.getLogger("llm_eval_harness")
+
+
+def main(argv: Sequence[str] | None = None) -> int:
     """Run evaluation harness from CLI arguments."""
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -228,16 +221,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             )
         )
     else:
-        print(
-            f"Evaluated {len(samples)} samples across {len(output.leaderboard)} models.\n"
-        )
+        print(f"Evaluated {len(samples)} samples across {len(output.leaderboard)} models.\n")
         print(pipeline.leaderboard_generator.format_console_table(output.leaderboard))
 
     exit_code = exit_code_for(output.leaderboard, args.min_composite)
     if baseline is not None:
-        regressions = baseline_regressions(
-            output.leaderboard, baseline, args.baseline_tolerance
-        )
+        regressions = baseline_regressions(output.leaderboard, baseline, args.baseline_tolerance)
         for line in regressions:
             print(f"REGRESSION: {line}", file=sys.stderr)
         if regressions:
